@@ -1,33 +1,47 @@
 # isiintegrationday — Backend API (ISI Keur Massar 2026)
 
-API REST & SSE modulaire en **Go** + **PostgreSQL** pour la Journée d'Intégration de l'Institut Supérieur d'Informatique (ISI Keur Massar).
+API REST & SSE modulaire en **Go** + **PostgreSQL 16** + **Stockage Objet S3 (MinIO / R2 / AWS S3)** pour la Journée d'Intégration de l'Institut Supérieur d'Informatique (ISI Keur Massar).
+
+## Stack Production Docker Compose
+
+Le fichier `docker-compose.yml` déploie un environnement isolé et complet :
+* **`postgres` (`postgres:16-alpine`)** : Base de données relationnelle avec volume persistant `isiintegration_pg_data` et healthcheck `pg_isready` (non exposée publiquement).
+* **`minio` (`minio/minio:latest`)** : Stockage objet **100 % compatible S3** avec volume persistant `isiintegration_minio_data` pour :
+  * `avatars/<uuid>.<ext>` — Portraits étudiants (servis avec cache immuable pour les affiches & E-Billets).
+  * `proofs/<uuid>.<ext>` — Captures d'écran des paiements Wave (**strictement privées**, jamais publiques, accessibles uniquement aux rôles `SUPER_ADMIN` et `TREASURER`).
+  * Compatible sans changement de code avec **Cloudflare R2** ou **AWS S3** via `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`.
+* **`api`** : Serveur Go stateless lié uniquement sur `127.0.0.1:${HOST_BIND_PORT:-8085}` derrière le reverse proxy HTTPS `https://isiintegration.ambo-tech.com`.
 
 ## Architecture modulaire
 
 ```text
-cmd/server/           — Point d'entrée HTTP & arrêt gracieux
-internal/config/      — Configuration environnement (PostgreSQL, CORS, Cookies)
+cmd/server/           — Entrée serveur, nettoyage horaire des sessions, arrêt gracieux
+internal/config/      — Variables d'environnement (PostgreSQL, S3/MinIO, CORS, Cookies)
 internal/domain/      — Modèles, erreurs sentinelles, validateurs, signature QR HMAC-SHA256
-internal/database/    — Pool PostgreSQL (pgx/v5), migrations SQL embarquées et seed ISI
+internal/database/    — Pool PostgreSQL (pgx/v5), migrations SQL embarquées, seed ISI
+internal/storage/     — Interface ObjectStore + implémentations S3/MinIO (AWS SDK v2) & Local
 internal/realtime/    — Broker SSE temps réel pour les alertes du comité
 internal/middleware/  — Sécurité HTTP, CORS, rate limiter, auth cookie HttpOnly & RBAC
-internal/repository/  — Accès PostgreSQL découpé par entité (event, staff, participant, payment, ticket, analytics, directory, notification)
+internal/repository/  — Accès PostgreSQL découpé par domaine
 internal/handler/     — Handlers HTTP découpés par module métier + routeur
 ```
 
-## Déploiement Docker (VPS PostgreSQL)
+## Déploiement sur VPS
 
-1. Copier `.env.example` vers `.env` et renseigner `DATABASE_URL`, `SESSION_SECRET`, `QR_SECRET` et `CORS_ORIGINS`.
-2. Lancer le conteneur :
-   ```bash
-   docker compose up -d --build
-   ```
-3. Pointer le reverse proxy de `https://isiintegration.ambo-tech.com` vers le port exposé (`HOST_BIND_PORT`, par défaut `8085`).
+```bash
+cp .env.example .env
+# Renseigner les mots de passe forts dans .env
+docker compose up -d --build
+```
+
+### Sauvegarde rapide PostgreSQL
+
+```bash
+docker exec isiintegrationday-postgres pg_dump -U isiadmin isiintegrationday > backup_$(date +%F).sql
+```
 
 ## Tests
 
 ```bash
 go test -v ./...
-# Avec PostgreSQL pour les tests d'intégration E2E :
-TEST_DATABASE_URL="postgres://user:pass@localhost:5432/isiintegrationday?sslmode=disable" go test -v ./...
 ```
