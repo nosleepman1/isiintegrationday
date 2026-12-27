@@ -15,13 +15,14 @@ type WaveSubmissionInput struct {
 	ParticipantID     string
 	Amount            int
 	WaveTransactionID string
+	WavePayerPhone    string
 	ProofPath         string
 	Note              string
 }
 
 const paymentSelectSQL = `
 	SELECT p.id, p.participant_id, pt.first_name || ' ' || pt.last_name, pt.phone, pt.class_label, pt.photo_path,
-	       p.method, p.amount, p.status, COALESCE(p.wave_transaction_id, ''), p.proof_path,
+	       p.method, p.amount, p.status, COALESCE(p.wave_transaction_id, ''), COALESCE(p.wave_payer_phone, ''), p.proof_path,
 	       p.note, p.rejection_reason,
 	       COALESCE(p.recorded_by_id, ''), COALESCE(rec.full_name, ''),
 	       COALESCE(p.reviewed_by_id, ''), COALESCE(rev.full_name, ''),
@@ -55,13 +56,18 @@ func (s *Store) SubmitWavePayment(ctx context.Context, in WaveSubmissionInput) (
 		return nil, fmt.Errorf("%w: une preuve de paiement est déjà en cours de vérification", domain.ErrConflict)
 	}
 
+	var txID sql.NullString
+	if strings.TrimSpace(in.WaveTransactionID) != "" {
+		txID = sql.NullString{String: strings.TrimSpace(in.WaveTransactionID), Valid: true}
+	}
+
 	id := domain.NewID()
 	_, err := s.db.ExecContext(ctx, `
 		INSERT INTO payments (
 			id, participant_id, method, amount, status,
-			wave_transaction_id, proof_path, note, created_at
-		) VALUES ($1, $2, 'WAVE', $3, 'PENDING', $4, $5, $6, $7)
-	`, id, in.ParticipantID, in.Amount, in.WaveTransactionID, in.ProofPath, in.Note, time.Now().UTC())
+			wave_transaction_id, wave_payer_phone, proof_path, note, created_at
+		) VALUES ($1, $2, 'WAVE', $3, 'PENDING', $4, $5, $6, $7, $8)
+	`, id, in.ParticipantID, in.Amount, txID, in.WavePayerPhone, in.ProofPath, in.Note, time.Now().UTC())
 	if err != nil {
 		if isUniqueViolation(err) {
 			return nil, fmt.Errorf("%w: cet ID de transaction Wave a déjà été soumis", domain.ErrConflict)
@@ -109,8 +115,8 @@ func (s *Store) ListPayments(ctx context.Context, methodFilter, statusFilter, se
 	if trimmed := strings.TrimSpace(search); trimmed != "" {
 		like := "%" + trimmed + "%"
 		sb.WriteString(fmt.Sprintf(
-			` AND (pt.first_name ILIKE $%d OR pt.last_name ILIKE $%d OR pt.phone ILIKE $%d OR COALESCE(p.wave_transaction_id,'') ILIKE $%d)`,
-			argIdx, argIdx, argIdx, argIdx,
+			` AND (pt.first_name ILIKE $%d OR pt.last_name ILIKE $%d OR pt.phone ILIKE $%d OR COALESCE(p.wave_payer_phone,'') ILIKE $%d OR COALESCE(p.wave_transaction_id,'') ILIKE $%d)`,
+			argIdx, argIdx, argIdx, argIdx, argIdx,
 		))
 		args = append(args, like)
 	}
@@ -143,7 +149,7 @@ func scanPayment(row rowScanner) (*domain.Payment, error) {
 	)
 	err := row.Scan(
 		&p.ID, &p.ParticipantID, &p.ParticipantName, &p.ParticipantPhone, &p.ParticipantClass, &photoPath,
-		&methodStr, &p.Amount, &statusStr, &p.WaveTransactionID, &p.ProofPath,
+		&methodStr, &p.Amount, &statusStr, &p.WaveTransactionID, &p.WavePayerPhone, &p.ProofPath,
 		&p.Note, &p.RejectionReason,
 		&p.RecordedByID, &p.RecordedByName,
 		&p.ReviewedByID, &p.ReviewedByName,

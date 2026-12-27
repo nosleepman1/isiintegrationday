@@ -21,16 +21,39 @@ func (a *API) handleListPayments(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) handleApproveWavePayment(w http.ResponseWriter, r *http.Request) {
 	staff, _ := middleware.StaffFromContext(r.Context())
-	payment, ticket, err := a.store.ApproveWavePayment(r.Context(), r.PathValue("id"), *staff)
+	var body struct {
+		WaveTransactionID string `json:"waveTransactionId"`
+	}
+	if r.Body != nil && r.ContentLength > 0 {
+		if err := decodeJSON(r, &body); err != nil {
+			mapDomainError(w, err)
+			return
+		}
+	}
+	var optionalTx string
+	if strings.TrimSpace(body.WaveTransactionID) != "" {
+		norm, err := domain.NormalizeWaveTxID(body.WaveTransactionID)
+		if err != nil {
+			mapDomainError(w, err)
+			return
+		}
+		optionalTx = norm
+	}
+
+	payment, ticket, err := a.store.ApproveWavePayment(r.Context(), r.PathValue("id"), optionalTx, *staff)
 	if err != nil {
 		mapDomainError(w, err)
 		return
 	}
 
+	ref := payment.WavePayerPhone
+	if payment.WaveTransactionID != "" {
+		ref = payment.WaveTransactionID
+	}
 	a.notify(r.Context(), domain.Notification{
 		Type:      "WAVE_APPROVED",
 		Title:     "Paiement Wave validé & billet doté",
-		Message:   fmt.Sprintf("%s a validé Wave %s de %s (%d FCFA) — Billet %s", staff.FullName, payment.WaveTransactionID, payment.ParticipantName, payment.Amount, ticket.TicketCode),
+		Message:   fmt.Sprintf("%s a validé Wave (%s) de %s (%d FCFA) — Billet %s", staff.FullName, ref, payment.ParticipantName, payment.Amount, ticket.TicketCode),
 		ActorID:   staff.ID,
 		ActorName: staff.FullName,
 	})

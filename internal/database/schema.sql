@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS payments (
 	amount INTEGER NOT NULL,
 	status TEXT NOT NULL,
 	wave_transaction_id TEXT UNIQUE,
+	wave_payer_phone TEXT NOT NULL DEFAULT '',
 	proof_path TEXT NOT NULL DEFAULT '',
 	note TEXT NOT NULL DEFAULT '',
 	rejection_reason TEXT NOT NULL DEFAULT '',
@@ -94,3 +95,5 @@ CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status);
 CREATE INDEX IF NOT EXISTS idx_payments_participant ON payments(participant_id);
 CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status);
 CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at DESC);
+
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS wave_payer_phone TEXT NOT NULL DEFAULT '';

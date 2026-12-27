@@ -67,10 +67,25 @@ func (a *API) handleSubmitWaveProof(w http.ResponseWriter, r *http.Request) {
 		mapDomainError(w, err)
 		return
 	}
-	waveTxID, err := domain.NormalizeWaveTxID(r.FormValue("waveTransactionId"))
-	if err != nil {
-		mapDomainError(w, err)
-		return
+
+	payerPhone := phone
+	if rawPayer := strings.TrimSpace(r.FormValue("wavePayerPhone")); rawPayer != "" {
+		normalizedPayer, payerErr := domain.NormalizePhone(rawPayer)
+		if payerErr != nil {
+			mapDomainError(w, payerErr)
+			return
+		}
+		payerPhone = normalizedPayer
+	}
+
+	var waveTxID string
+	if rawTx := strings.TrimSpace(r.FormValue("waveTransactionId")); rawTx != "" {
+		normalizedTx, txErr := domain.NormalizeWaveTxID(rawTx)
+		if txErr != nil {
+			mapDomainError(w, txErr)
+			return
+		}
+		waveTxID = normalizedTx
 	}
 
 	proofFile, _, err := r.FormFile("proof")
@@ -120,6 +135,7 @@ func (a *API) handleSubmitWaveProof(w http.ResponseWriter, r *http.Request) {
 		ParticipantID:     participant.ID,
 		Amount:            settings.TicketPrice,
 		WaveTransactionID: waveTxID,
+		WavePayerPhone:    payerPhone,
 		ProofPath:         proofFilename,
 		Note:              strings.TrimSpace(r.FormValue("note")),
 	})
@@ -128,10 +144,14 @@ func (a *API) handleSubmitWaveProof(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	refLabel := payerPhone
+	if waveTxID != "" {
+		refLabel = fmt.Sprintf("%s · TX %s", payerPhone, waveTxID)
+	}
 	a.notify(r.Context(), domain.Notification{
 		Type:    "WAVE_SUBMITTED",
 		Title:   "Preuve Wave à vérifier",
-		Message: fmt.Sprintf("%s %s (%s) a soumis le reçu Wave %s (%d FCFA)", participant.FirstName, participant.LastName, participant.ClassLabel, waveTxID, payment.Amount),
+		Message: fmt.Sprintf("%s %s (%s) a soumis une capture Wave (%s · %d FCFA)", participant.FirstName, participant.LastName, participant.ClassLabel, refLabel, payment.Amount),
 	})
 
 	payment.ProofURL = ""

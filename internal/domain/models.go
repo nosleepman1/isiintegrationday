@@ -87,6 +87,7 @@ type Payment struct {
 	Amount              int           `json:"amount"`
 	Status              PaymentStatus `json:"status"`
 	WaveTransactionID   string        `json:"waveTransactionId,omitempty"`
+	WavePayerPhone      string        `json:"wavePayerPhone,omitempty"`
 	ProofPath           string        `json:"proofPath,omitempty"`
 	ProofURL            string        `json:"proofUrl,omitempty"`
 	Note                string        `json:"note,omitempty"`

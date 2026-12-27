@@ -11,7 +11,7 @@ import (
 	"isiintegrationday/internal/domain"
 )
 
-func (s *Store) ApproveWavePayment(ctx context.Context, paymentID string, reviewer domain.StaffUser) (*domain.Payment, *domain.Ticket, error) {
+func (s *Store) ApproveWavePayment(ctx context.Context, paymentID, optionalTxID string, reviewer domain.StaffUser) (*domain.Payment, *domain.Ticket, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, nil, err
@@ -32,11 +32,23 @@ func (s *Store) ApproveWavePayment(ctx context.Context, paymentID string, review
 	}
 
 	now := time.Now().UTC()
-	res, err := tx.ExecContext(ctx, `
-		UPDATE payments SET status = 'APPROVED', reviewed_by_id = $1, reviewed_at = $2
-		WHERE id = $3 AND status = 'PENDING'
-	`, reviewer.ID, now, paymentID)
+	var res sql.Result
+	if trimmedTx := strings.TrimSpace(optionalTxID); trimmedTx != "" {
+		res, err = tx.ExecContext(ctx, `
+			UPDATE payments
+			SET status = 'APPROVED', wave_transaction_id = $1, reviewed_by_id = $2, reviewed_at = $3
+			WHERE id = $4 AND status = 'PENDING'
+		`, trimmedTx, reviewer.ID, now, paymentID)
+	} else {
+		res, err = tx.ExecContext(ctx, `
+			UPDATE payments SET status = 'APPROVED', reviewed_by_id = $1, reviewed_at = $2
+			WHERE id = $3 AND status = 'PENDING'
+		`, reviewer.ID, now, paymentID)
+	}
 	if err != nil {
+		if isUniqueViolation(err) {
+			return nil, nil, fmt.Errorf("%w: cet ID de transaction Wave est déjà associé à un autre paiement", domain.ErrConflict)
+		}
 		return nil, nil, err
 	}
 	if rows, _ := res.RowsAffected(); rows == 0 {
