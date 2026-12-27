@@ -1,0 +1,6 @@
+.git
+.env
+bin/
+uploads/
+*.exe
+README.md
