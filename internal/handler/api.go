@@ -8,26 +8,26 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"isiintegrationday/internal/config"
 	"isiintegrationday/internal/domain"
 	"isiintegrationday/internal/realtime"
 	"isiintegrationday/internal/repository"
+	"isiintegrationday/internal/storage"
 )
 
 const maxUploadBytes = 5 << 20 // 5 MB
 
 type API struct {
-	cfg   config.Config
-	store *repository.Store
-	hub   *realtime.Hub
+	cfg     config.Config
+	store   *repository.Store
+	objects storage.ObjectStore
+	hub     *realtime.Hub
 }
 
-func NewAPI(cfg config.Config, store *repository.Store, hub *realtime.Hub) *API {
-	return &API{cfg: cfg, store: store, hub: hub}
+func NewAPI(cfg config.Config, store *repository.Store, objects storage.ObjectStore, hub *realtime.Hub) *API {
+	return &API{cfg: cfg, store: store, objects: objects, hub: hub}
 }
 
 type apiEnvelope struct {
@@ -79,7 +79,7 @@ func decodeJSON(r *http.Request, dst any) error {
 	return nil
 }
 
-func (a *API) saveUploadedImage(file multipart.File, subDir string) (string, error) {
+func (a *API) saveUploadedImage(ctx context.Context, file multipart.File, subDir string) (string, error) {
 	defer file.Close()
 	data, err := io.ReadAll(io.LimitReader(file, maxUploadBytes+1))
 	if err != nil {
@@ -92,8 +92,9 @@ func (a *API) saveUploadedImage(file multipart.File, subDir string) (string, err
 		return "", fmt.Errorf("%w: image trop volumineuse (max 5 Mo)", domain.ErrInvalidInput)
 	}
 
+	contentType := http.DetectContentType(data)
 	var ext string
-	switch http.DetectContentType(data) {
+	switch contentType {
 	case "image/jpeg":
 		ext = ".jpg"
 	case "image/png":
@@ -105,12 +106,9 @@ func (a *API) saveUploadedImage(file multipart.File, subDir string) (string, err
 	}
 
 	filename := domain.NewID() + ext
-	targetDir := filepath.Join(a.cfg.UploadDir, subDir)
-	if err := os.MkdirAll(targetDir, 0o755); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(filepath.Join(targetDir, filename), data, 0o644); err != nil {
-		return "", err
+	key := subDir + "/" + filename
+	if err := a.objects.Put(ctx, key, contentType, data); err != nil {
+		return "", fmt.Errorf("store uploaded image: %w", err)
 	}
 	return filename, nil
 }

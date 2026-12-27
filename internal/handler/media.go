@@ -1,27 +1,40 @@
 package handler
 
 import (
+	"io"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
 func (a *API) handleServeAvatar(w http.ResponseWriter, r *http.Request) {
-	filename := filepath.Base(r.PathValue("filename"))
-	if filename == "." || filename == "/" || strings.Contains(filename, "..") {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Cache-Control", "public, max-age=86400, immutable")
-	http.ServeFile(w, r, filepath.Join(a.cfg.UploadDir, "avatars", filename))
+	a.streamStoredObject(w, r, "avatars", "public, max-age=86400, immutable")
 }
 
 func (a *API) handleServeProofAdmin(w http.ResponseWriter, r *http.Request) {
+	a.streamStoredObject(w, r, "proofs", "private, max-age=3600")
+}
+
+func (a *API) streamStoredObject(w http.ResponseWriter, r *http.Request, subDir, cacheControl string) {
 	filename := filepath.Base(r.PathValue("filename"))
 	if filename == "." || filename == "/" || strings.Contains(filename, "..") {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Cache-Control", "private, max-age=3600")
-	http.ServeFile(w, r, filepath.Join(a.cfg.UploadDir, "proofs", filename))
+
+	obj, err := a.objects.Get(r.Context(), subDir+"/"+filename)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer obj.Body.Close()
+
+	w.Header().Set("Content-Type", obj.ContentType)
+	w.Header().Set("Cache-Control", cacheControl)
+	w.Header().Set("Content-Disposition", "inline")
+	if obj.Size > 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(obj.Size, 10))
+	}
+	_, _ = io.Copy(w, obj.Body)
 }

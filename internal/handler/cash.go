@@ -43,7 +43,7 @@ func (a *API) parseCashSaleInput(r *http.Request) (cashSaleInput, error) {
 			in.Amount = parsed
 		}
 		if file, _, err := r.FormFile("photo"); err == nil {
-			saved, saveErr := a.saveUploadedImage(file, "avatars")
+			saved, saveErr := a.saveUploadedImage(r.Context(), file, "avatars")
 			if saveErr != nil {
 				return in, saveErr
 			}

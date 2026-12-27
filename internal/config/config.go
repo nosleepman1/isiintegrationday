@@ -8,11 +8,18 @@ import (
 	"strings"
 )
 
-// Config holds runtime configuration for the HTTP server.
+// Config holds runtime configuration for the HTTP server, PostgreSQL, and Object Storage.
 type Config struct {
 	Port              string
 	DatabaseURL       string
+	StorageDriver     string // "s3" or "local"
 	UploadDir         string
+	S3Endpoint        string
+	S3Region          string
+	S3Bucket          string
+	S3AccessKey       string
+	S3SecretKey       string
+	S3UsePathStyle    bool
 	SessionSecret     string
 	QRSecret          string
 	CORSOrigins       []string
@@ -47,7 +54,14 @@ func Load() Config {
 	return Config{
 		Port:              envOrDefault("PORT", "8080"),
 		DatabaseURL:       envOrDefault("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/isiintegrationday?sslmode=disable"),
+		StorageDriver:     strings.ToLower(envOrDefault("STORAGE_DRIVER", "local")),
 		UploadDir:         envOrDefault("UPLOAD_DIR", "./uploads"),
+		S3Endpoint:        envOrDefault("S3_ENDPOINT", ""),
+		S3Region:          envOrDefault("S3_REGION", "us-east-1"),
+		S3Bucket:          envOrDefault("S3_BUCKET", "isiintegrationday"),
+		S3AccessKey:       envOrDefault("S3_ACCESS_KEY", ""),
+		S3SecretKey:       envOrDefault("S3_SECRET_KEY", ""),
+		S3UsePathStyle:    strings.EqualFold(envOrDefault("S3_USE_PATH_STYLE", "true"), "true"),
 		SessionSecret:     sessionSecret,
 		QRSecret:          envOrDefault("QR_SECRET", "isi-km-2026-dev-qr-secret-change-in-prod"),
 		CORSOrigins:       origins,

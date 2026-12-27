@@ -110,7 +110,7 @@ func (a *API) handleSubmitWaveProof(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	proofFilename, err := a.saveUploadedImage(proofFile, "proofs")
+	proofFilename, err := a.saveUploadedImage(r.Context(), proofFile, "proofs")
 	if err != nil {
 		mapDomainError(w, err)
 		return

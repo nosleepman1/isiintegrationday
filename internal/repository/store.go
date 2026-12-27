@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"database/sql"
 	"strings"
 	"time"
@@ -14,6 +15,15 @@ type Store struct {
 
 func NewStore(db *sql.DB, qrSecret string) *Store {
 	return &Store{db: db, qrSecret: qrSecret}
+}
+
+func (s *Store) Ping(ctx context.Context) error {
+	return s.db.PingContext(ctx)
+}
+
+func (s *Store) PurgeExpiredSessions(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM staff_sessions WHERE expires_at < NOW()`)
+	return err
 }
 
 type rowScanner interface {

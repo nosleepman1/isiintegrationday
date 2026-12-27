@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	_ "embed"
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -18,10 +16,6 @@ var schemaSQL string
 
 // Open connects to PostgreSQL, configures the pool, applies schema migrations, and seeds initial data.
 func Open(cfg config.Config) (*sql.DB, error) {
-	if err := ensureUploadDirs(cfg.UploadDir); err != nil {
-		return nil, err
-	}
-
 	db, err := sql.Open("pgx", cfg.DatabaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("open postgres: %w", err)
@@ -49,13 +43,4 @@ func Open(cfg config.Config) (*sql.DB, error) {
 	}
 
 	return db, nil
-}
-
-func ensureUploadDirs(uploadDir string) error {
-	for _, sub := range []string{"avatars", "proofs"} {
-		if err := os.MkdirAll(filepath.Join(uploadDir, sub), 0o755); err != nil {
-			return fmt.Errorf("create upload dir %s: %w", sub, err)
-		}
-	}
-	return nil
 }

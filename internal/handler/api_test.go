@@ -18,6 +18,7 @@ import (
 	"isiintegrationday/internal/handler"
 	"isiintegrationday/internal/realtime"
 	"isiintegrationday/internal/repository"
+	"isiintegrationday/internal/storage"
 )
 
 func tinyPNG(t *testing.T) []byte {
@@ -60,9 +61,13 @@ func TestEndToEndPostgresFlow(t *testing.T) {
 	// Clean transient tables before test run.
 	_, _ = db.Exec(`TRUNCATE TABLE tickets, payments, participants, notifications, staff_sessions CASCADE`)
 
+	objects, err := storage.NewLocalStore(cfg.UploadDir)
+	if err != nil {
+		t.Fatalf("new local store: %v", err)
+	}
 	store := repository.NewStore(db, cfg.QRSecret)
 	hub := realtime.NewHub()
-	srv := handler.NewAPI(cfg, store, hub).Routes()
+	srv := handler.NewAPI(cfg, store, objects, hub).Routes()
 
 	// 1. Register via "J'y serai !"
 	var buf bytes.Buffer

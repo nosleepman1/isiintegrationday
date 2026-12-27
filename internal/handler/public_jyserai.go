@@ -43,7 +43,7 @@ func (a *API) handleRegisterJySerai(w http.ResponseWriter, r *http.Request) {
 
 	var photoFilename string
 	if file, _, fileErr := r.FormFile("photo"); fileErr == nil {
-		saved, saveErr := a.saveUploadedImage(file, "avatars")
+		saved, saveErr := a.saveUploadedImage(r.Context(), file, "avatars")
 		if saveErr != nil {
 			mapDomainError(w, saveErr)
 			return
