@@ -45,3 +45,13 @@ docker exec isiintegrationday-postgres pg_dump -U isiadmin isiintegrationday > b
 ```bash
 go test -v ./...
 ```
+
+## CI/CD (`https://ci.ambo-tech.com` — Woodpecker CI v3)
+
+Deux pipelines sont configurés dans `.woodpecker/` (plus un workflow GitHub Actions dans `.github/workflows/ci.yml`) :
+
+* **`.woodpecker/ci.yml`** : exécute `go mod verify`, `go vet`, `go test` et `go build` à chaque `push` / `pull_request`.
+* **`.woodpecker/deploy.yml`** : sur chaque `push` vers `main` (ou déploiement manuel), lance les tests, synchronise `/var/www/isiintegrationday` sur le commit exact, reconstruit/relance la stack Docker (`docker compose up -d --build`) et vérifie le healthcheck live `https://isiintegration.ambo-tech.com/api/v1/health`.
+
+> **Prérequis Woodpecker (une seule fois)** : dans `https://ci.ambo-tech.com` → dépôt `nosleepman1/isiintegrationday` → **Settings → Trusted**, cochez **Volumes** pour autoriser le montage de `/var/run/docker.sock` et `/var/www/isiintegrationday`.
+

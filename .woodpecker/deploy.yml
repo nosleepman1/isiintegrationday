@@ -1,0 +1,36 @@
+when:
+  - event: push
+    branch: main
+  - event: deployment
+
+steps:
+  - name: test-before-deploy
+    image: golang:1.26-alpine
+    commands:
+      - go vet ./...
+      - go test ./...
+
+  - name: deploy-docker
+    image: docker:27-cli
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/www/isiintegrationday:/deploy
+    commands:
+      - apk add --no-cache git curl
+      - git config --global --add safe.directory /deploy
+      - git -C /deploy fetch origin main
+      - git -C /deploy reset --hard "$CI_COMMIT_SHA"
+      - chown -R 1000:1000 /deploy
+      - docker compose --project-name isiintegrationday --project-directory /deploy -f /deploy/docker-compose.yml up -d --build --remove-orphans
+      - |
+        for i in $(seq 1 15); do
+          if curl -fsS https://isiintegration.ambo-tech.com/api/v1/health | grep -q '"status":"ok"'; then
+            echo "Production API healthy on https://isiintegration.ambo-tech.com"
+            docker image prune -f >/dev/null 2>&1 || true
+            exit 0
+          fi
+          echo "Waiting for API healthcheck ($i/15)..."
+          sleep 2
+        done
+        docker compose --project-name isiintegrationday --project-directory /deploy -f /deploy/docker-compose.yml logs --tail=50 api
+        exit 1

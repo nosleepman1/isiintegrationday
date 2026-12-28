@@ -1,0 +1,17 @@
+when:
+  - event: push
+  - event: pull_request
+
+steps:
+  - name: vet-and-test
+    image: golang:1.26-alpine
+    commands:
+      - go mod verify
+      - go vet ./...
+      - go test -v ./...
+
+  - name: build-check
+    image: golang:1.26-alpine
+    commands:
+      - CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /tmp/isiintegrationday-server ./cmd/server
+      - ls -lh /tmp/isiintegrationday-server
