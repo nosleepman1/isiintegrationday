@@ -17,10 +17,10 @@ func (a *API) Routes() http.Handler {
 	sameOrigin := middleware.RequireSameOrigin(a.cfg.CORSOrigins)
 
 	publicReadRL := middleware.NewRateLimiter(120, time.Minute)
-	publicLookupRL := middleware.NewRateLimiter(15, time.Minute)
-	publicWriteRL := middleware.NewRateLimiter(15, time.Minute)
-	otpRequestRL := middleware.NewRateLimiter(5, 15*time.Minute)
-	otpVerifyRL := middleware.NewRateLimiter(10, 15*time.Minute)
+	publicLookupRL := middleware.NewRateLimiter(30, time.Minute)
+	publicWriteRL := middleware.NewRateLimiter(30, time.Minute)
+	otpRequestRL := middleware.NewRateLimiter(100, 10*time.Minute)
+	otpVerifyRL := middleware.NewRateLimiter(100, 10*time.Minute)
 	authRL := middleware.NewRateLimiter(10, time.Minute)
 
 	// Health & Public Media
