@@ -47,15 +47,16 @@ func seedDefaults(ctx context.Context, db *sql.DB, cfg config.Config) error {
 		_, err = db.ExecContext(ctx, `
 			INSERT INTO event_settings (
 				id, event_name, subtitle, event_date, event_location,
-				ticket_price, target_participants, ticketing_enabled,
+				l1_ticket_price, ticket_price, target_participants, ticketing_enabled,
 				wave_payment_link, wave_merchant_name, wave_phone,
 				classes_json, updated_at
-			) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12)`,
+			) VALUES (1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13)`,
 			"Journée d'Intégration ISI 2026",
 			"Institut Supérieur d'Informatique — Campus Keur Massar",
 			"Samedi 28 Mars 2026 · 09h00",
 			"Campus ISI Keur Massar / Espace Événementiel",
-			6500,
+			6000,
+			7000,
 			200,
 			true,
 			"https://pay.wave.com/m/M_sn_isi_keur_massar_2026/c/sn/",

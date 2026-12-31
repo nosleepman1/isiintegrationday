@@ -118,3 +118,4 @@ CREATE INDEX IF NOT EXISTS idx_student_otps_phone_created ON student_otps(phone,
 CREATE INDEX IF NOT EXISTS idx_student_sessions_expires ON student_sessions(expires_at);
 
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS wave_payer_phone TEXT NOT NULL DEFAULT '';
+ALTER TABLE event_settings ADD COLUMN IF NOT EXISTS l1_ticket_price INTEGER NOT NULL DEFAULT 6000;

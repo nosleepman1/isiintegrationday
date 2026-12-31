@@ -89,3 +89,15 @@ func TestSecurityValidators(t *testing.T) {
 		t.Fatal("NamesMatch failed expected cases")
 	}
 }
+
+func TestEventSettingsPriceForLevel(t *testing.T) {
+	st := EventSettings{L1TicketPrice: 6000, TicketPrice: 7000}
+	if got := st.PriceForLevel("L1"); got != 6000 {
+		t.Fatalf("L1 price = %d, want 6000", got)
+	}
+	for _, lvl := range []string{"L2", "L3", "Master", "M1", "M2"} {
+		if got := st.PriceForLevel(lvl); got != 7000 {
+			t.Fatalf("%s price = %d, want 7000", lvl, got)
+		}
+	}
+}

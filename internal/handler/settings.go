@@ -15,8 +15,11 @@ func (a *API) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		mapDomainError(w, err)
 		return
 	}
-	if strings.TrimSpace(body.EventName) == "" || body.TicketPrice < 500 || body.TicketPrice > 100000 || body.TargetParticipants < 10 || body.TargetParticipants > 50000 {
-		writeError(w, http.StatusBadRequest, "Nom d'événement, tarif (500–100000 FCFA) et objectif valides requis")
+	if body.L1TicketPrice == 0 {
+		body.L1TicketPrice = 6000
+	}
+	if strings.TrimSpace(body.EventName) == "" || body.L1TicketPrice < 500 || body.L1TicketPrice > 100000 || body.TicketPrice < 500 || body.TicketPrice > 100000 || body.TargetParticipants < 10 || body.TargetParticipants > 50000 {
+		writeError(w, http.StatusBadRequest, "Nom d'événement, tarifs L1 & L2–M2 (500–100000 FCFA) et objectif valides requis")
 		return
 	}
 	safeWaveLink, err := domain.ValidateHTTPSURL(body.WavePaymentLink)
@@ -40,7 +43,7 @@ func (a *API) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	a.notify(r.Context(), domain.Notification{
 		Type:      "SETTINGS_UPDATED",
 		Title:     "Paramètres mis à jour",
-		Message:   fmt.Sprintf("%s a mis à jour la configuration (Tarif : %d FCFA)", staff.FullName, updated.TicketPrice),
+		Message:   fmt.Sprintf("%s a mis à jour la configuration (L1 : %d FCFA · L2–M2 : %d FCFA)", staff.FullName, updated.L1TicketPrice, updated.TicketPrice),
 		ActorID:   staff.ID,
 		ActorName: staff.FullName,
 	})

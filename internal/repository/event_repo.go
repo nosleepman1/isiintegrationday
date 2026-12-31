@@ -16,13 +16,13 @@ func (s *Store) GetEventSettings(ctx context.Context) (*domain.EventSettings, er
 	)
 	err := s.db.QueryRowContext(ctx, `
 		SELECT event_name, subtitle, event_date, event_location,
-		       ticket_price, target_participants, ticketing_enabled,
+		       l1_ticket_price, ticket_price, target_participants, ticketing_enabled,
 		       wave_payment_link, wave_merchant_name, wave_phone,
 		       classes_json, updated_at
 		FROM event_settings WHERE id = 1
 	`).Scan(
 		&st.EventName, &st.Subtitle, &st.EventDate, &st.EventLocation,
-		&st.TicketPrice, &st.TargetParticipants, &st.TicketingEnabled,
+		&st.L1TicketPrice, &st.TicketPrice, &st.TargetParticipants, &st.TicketingEnabled,
 		&st.WavePaymentLink, &st.WaveMerchantName, &st.WavePhone,
 		&classesJSON, &st.UpdatedAt,
 	)
@@ -43,13 +43,13 @@ func (s *Store) UpdateEventSettings(ctx context.Context, st domain.EventSettings
 	_, err = s.db.ExecContext(ctx, `
 		UPDATE event_settings
 		SET event_name = $1, subtitle = $2, event_date = $3, event_location = $4,
-		    ticket_price = $5, target_participants = $6, ticketing_enabled = $7,
-		    wave_payment_link = $8, wave_merchant_name = $9, wave_phone = $10,
-		    classes_json = $11::jsonb, updated_at = $12
+		    l1_ticket_price = $5, ticket_price = $6, target_participants = $7, ticketing_enabled = $8,
+		    wave_payment_link = $9, wave_merchant_name = $10, wave_phone = $11,
+		    classes_json = $12::jsonb, updated_at = $13
 		WHERE id = 1
 	`,
 		st.EventName, st.Subtitle, st.EventDate, st.EventLocation,
-		st.TicketPrice, st.TargetParticipants, st.TicketingEnabled,
+		st.L1TicketPrice, st.TicketPrice, st.TargetParticipants, st.TicketingEnabled,
 		st.WavePaymentLink, st.WaveMerchantName, st.WavePhone,
 		string(classesBytes), time.Now().UTC(),
 	)

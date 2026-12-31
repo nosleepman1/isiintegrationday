@@ -126,7 +126,7 @@ func (a *API) handleSubmitWaveProof(w http.ResponseWriter, r *http.Request) {
 
 	payment, err := a.store.SubmitWavePayment(r.Context(), repository.WaveSubmissionInput{
 		ParticipantID:     participant.ID,
-		Amount:            settings.TicketPrice,
+		Amount:            settings.PriceForLevel(participant.Level),
 		WaveTransactionID: waveTxID,
 		WavePayerPhone:    payerPhone,
 		ProofPath:         proofFilename,

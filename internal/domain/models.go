@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type Role string
 
@@ -48,6 +51,7 @@ type EventSettings struct {
 	Subtitle           string        `json:"subtitle"`
 	EventDate          string        `json:"eventDate"`
 	EventLocation      string        `json:"eventLocation"`
+	L1TicketPrice      int           `json:"l1TicketPrice"`
 	TicketPrice        int           `json:"ticketPrice"`
 	TargetParticipants int           `json:"targetParticipants"`
 	TicketingEnabled   bool          `json:"ticketingEnabled"`
@@ -56,6 +60,14 @@ type EventSettings struct {
 	WavePhone          string        `json:"wavePhone"`
 	Classes            []ClassOption `json:"classes"`
 	UpdatedAt          time.Time     `json:"updatedAt"`
+}
+
+// PriceForLevel returns L1TicketPrice (6000 FCFA) for L1 students and TicketPrice (7000 FCFA) for L2 through Master 2.
+func (e EventSettings) PriceForLevel(level string) int {
+	if strings.EqualFold(strings.TrimSpace(level), "L1") && e.L1TicketPrice > 0 {
+		return e.L1TicketPrice
+	}
+	return e.TicketPrice
 }
 
 type Participant struct {

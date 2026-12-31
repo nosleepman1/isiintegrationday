@@ -76,13 +76,6 @@ func (a *API) handleRecordCashSale(w http.ResponseWriter, r *http.Request) {
 		mapDomainError(w, err)
 		return
 	}
-	if in.Amount <= 0 {
-		in.Amount = settings.TicketPrice
-	}
-	if in.Amount < 500 || in.Amount > 100000 {
-		writeError(w, http.StatusBadRequest, "Montant invalide (500 à 100 000 FCFA)")
-		return
-	}
 	if len([]rune(in.Note)) > 280 {
 		in.Note = string([]rune(in.Note)[:280])
 	}
@@ -90,6 +83,13 @@ func (a *API) handleRecordCashSale(w http.ResponseWriter, r *http.Request) {
 	participant, err := a.resolveCashParticipant(r, settings, in)
 	if err != nil {
 		mapDomainError(w, err)
+		return
+	}
+	if in.Amount <= 0 {
+		in.Amount = settings.PriceForLevel(participant.Level)
+	}
+	if in.Amount < 500 || in.Amount > 100000 {
+		writeError(w, http.StatusBadRequest, "Montant invalide (500 à 100 000 FCFA)")
 		return
 	}
 
