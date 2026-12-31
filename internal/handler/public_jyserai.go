@@ -10,20 +10,24 @@ import (
 )
 
 func (a *API) handleRegisterJySerai(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseMultipartForm(maxUploadBytes + (1 << 20)); err != nil {
-		writeError(w, http.StatusBadRequest, "Formulaire invalide ou image trop lourde (max 5 Mo)")
+	if err := limitMultipartRequest(w, r); err != nil {
+		mapDomainError(w, err)
 		return
 	}
 
-	firstName := strings.TrimSpace(r.FormValue("firstName"))
-	lastName := strings.TrimSpace(r.FormValue("lastName"))
+	firstName, err := domain.ValidatePersonName(r.FormValue("firstName"), "prénom")
+	if err != nil {
+		mapDomainError(w, err)
+		return
+	}
+	lastName, err := domain.ValidatePersonName(r.FormValue("lastName"), "nom")
+	if err != nil {
+		mapDomainError(w, err)
+		return
+	}
 	classCode := strings.TrimSpace(r.FormValue("classCode"))
 	wantsTicket := strings.ToLower(strings.TrimSpace(r.FormValue("wantsTicket"))) != "false"
 
-	if len(firstName) < 2 || len(lastName) < 2 {
-		writeError(w, http.StatusBadRequest, "Le prénom et le nom doivent contenir au moins 2 caractères")
-		return
-	}
 	phone, err := domain.NormalizePhone(r.FormValue("phone"))
 	if err != nil {
 		mapDomainError(w, err)

@@ -62,3 +62,27 @@ func TestSignAndVerifyQRPayload(t *testing.T) {
 		t.Fatal("wrong secret must fail verification")
 	}
 }
+
+func TestSecurityValidators(t *testing.T) {
+	if got, err := ValidatePersonName("  Élodie  N'Diaye ", "prénom"); err != nil || got != "Élodie N'Diaye" {
+		t.Fatalf("valid name failed: got=%q err=%v", got, err)
+	}
+	if _, err := ValidatePersonName("=CMD|calc", "prénom"); err == nil {
+		t.Fatal("expected formula-like name to be rejected")
+	}
+	if _, err := ValidatePersonName("<script>alert(1)</script>", "nom"); err == nil {
+		t.Fatal("expected HTML script tag in name to be rejected")
+	}
+	if _, err := ValidateHTTPSURL("javascript:alert(1)"); err == nil {
+		t.Fatal("expected javascript: URL to be rejected")
+	}
+	if got, err := ValidateHTTPSURL("https://pay.wave.com/m/M_isi_km"); err != nil || got != "https://pay.wave.com/m/M_isi_km" {
+		t.Fatalf("valid https URL failed: got=%q err=%v", got, err)
+	}
+	if got := SanitizeCSVCell("=SUM(A1:A2)"); got != "'=SUM(A1:A2)" {
+		t.Fatalf("csv injection not neutralized: %q", got)
+	}
+	if !NamesMatch("  diop ", "Diop") || !NamesMatch("sene", "Sène") || NamesMatch("Fall", "Diop") {
+		t.Fatal("NamesMatch failed expected cases")
+	}
+}

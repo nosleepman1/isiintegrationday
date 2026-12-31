@@ -30,8 +30,13 @@ func (a *API) handleCreateStaff(w http.ResponseWriter, r *http.Request) {
 		mapDomainError(w, err)
 		return
 	}
-	if len(strings.TrimSpace(body.FullName)) < 2 || !strings.Contains(body.Email, "@") || len(body.Password) < 8 || !body.Role.IsValid() {
-		writeError(w, http.StatusBadRequest, "Nom, email valide, rôle valide et mot de passe (min 8 caractères) requis")
+	fullName, err := domain.ValidatePersonName(body.FullName, "nom complet")
+	if err != nil {
+		mapDomainError(w, err)
+		return
+	}
+	if !strings.Contains(body.Email, "@") || len(body.Password) < 8 || len(body.Password) > 72 || !body.Role.IsValid() {
+		writeError(w, http.StatusBadRequest, "Email valide, rôle valide et mot de passe (8 à 72 caractères) requis")
 		return
 	}
 
@@ -42,7 +47,7 @@ func (a *API) handleCreateStaff(w http.ResponseWriter, r *http.Request) {
 	}
 
 	created, err := a.store.CreateStaff(r.Context(), domain.StaffUser{
-		FullName:     strings.TrimSpace(body.FullName),
+		FullName:     fullName,
 		Email:        strings.TrimSpace(body.Email),
 		Phone:        strings.TrimSpace(body.Phone),
 		Role:         body.Role,

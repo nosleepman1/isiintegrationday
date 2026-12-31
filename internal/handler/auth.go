@@ -2,11 +2,15 @@ package handler
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
 	"isiintegrationday/internal/middleware"
 )
+
+// dummyBcryptHash prevents email enumeration via timing difference when a user does not exist.
+var dummyBcryptHash = []byte("$2a$10$7EqJtq98hPqEX7fNZaFWoOHi7G6tS1B4nQ0mP9uZ/8Q2aY5E6lF3W")
 
 func (a *API) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -18,15 +22,26 @@ func (a *API) handleAdminLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := a.store.FindStaffByEmail(r.Context(), body.Email)
+	email := strings.ToLower(strings.TrimSpace(body.Email))
+	if a.loginGuard.IsLocked(email) {
+		writeError(w, http.StatusTooManyRequests, "Trop de tentatives échouées. Compte temporairement verrouillé (15 min).")
+		return
+	}
+
+	user, err := a.store.FindStaffByEmail(r.Context(), email)
 	if err != nil || !user.Active {
+		_ = bcrypt.CompareHashAndPassword(dummyBcryptHash, []byte(body.Password))
+		a.loginGuard.RecordFailure(email)
 		writeError(w, http.StatusUnauthorized, "Identifiants invalides")
 		return
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(body.Password)); err != nil {
+		a.loginGuard.RecordFailure(email)
 		writeError(w, http.StatusUnauthorized, "Identifiants invalides")
 		return
 	}
+
+	a.loginGuard.Reset(email)
 
 	ttl := 24 * time.Hour
 	token, err := a.store.CreateSession(r.Context(), user.ID, ttl)

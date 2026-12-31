@@ -14,23 +14,27 @@ func (a *API) Routes() http.Handler {
 	anyAdmin := middleware.RequireAuth(a.store, a.cfg.CORSOrigins, domain.RoleSuperAdmin, domain.RoleTreasurer, domain.RoleScanner)
 	treasury := middleware.RequireAuth(a.store, a.cfg.CORSOrigins, domain.RoleSuperAdmin, domain.RoleTreasurer)
 	superOnly := middleware.RequireAuth(a.store, a.cfg.CORSOrigins, domain.RoleSuperAdmin)
+	sameOrigin := middleware.RequireSameOrigin(a.cfg.CORSOrigins)
 
-	publicRL := middleware.NewRateLimiter(120, time.Minute)
-	authRL := middleware.NewRateLimiter(20, time.Minute)
+	publicReadRL := middleware.NewRateLimiter(120, time.Minute)
+	publicLookupRL := middleware.NewRateLimiter(15, time.Minute)
+	publicWriteRL := middleware.NewRateLimiter(15, time.Minute)
+	authRL := middleware.NewRateLimiter(10, time.Minute)
 
 	// Health & Public Media
 	mux.HandleFunc("GET /api/v1/health", a.handleHealth)
-	mux.HandleFunc("GET /api/v1/media/avatars/{filename}", a.handleServeAvatar)
+	mux.Handle("GET /api/v1/media/avatars/{filename}", publicReadRL.Middleware(http.HandlerFunc(a.handleServeAvatar)))
 
 	// Public Student Endpoints
-	mux.Handle("GET /api/v1/public/event", publicRL.Middleware(http.HandlerFunc(a.handleGetPublicEvent)))
-	mux.Handle("POST /api/v1/public/jyserai", publicRL.Middleware(http.HandlerFunc(a.handleRegisterJySerai)))
-	mux.Handle("GET /api/v1/public/lookup", publicRL.Middleware(http.HandlerFunc(a.handleLookupByPhone)))
-	mux.Handle("POST /api/v1/public/payments/wave", publicRL.Middleware(http.HandlerFunc(a.handleSubmitWaveProof)))
+	mux.Handle("GET /api/v1/public/event", publicReadRL.Middleware(http.HandlerFunc(a.handleGetPublicEvent)))
+	mux.Handle("POST /api/v1/public/jyserai", publicWriteRL.Middleware(http.HandlerFunc(a.handleRegisterJySerai)))
+	mux.Handle("GET /api/v1/public/check-phone", publicLookupRL.Middleware(http.HandlerFunc(a.handleCheckPhone)))
+	mux.Handle("GET /api/v1/public/lookup", publicLookupRL.Middleware(http.HandlerFunc(a.handleLookupByPhone)))
+	mux.Handle("POST /api/v1/public/payments/wave", publicWriteRL.Middleware(http.HandlerFunc(a.handleSubmitWaveProof)))
 
 	// Admin Authentication
-	mux.Handle("POST /api/v1/admin/auth/login", authRL.Middleware(http.HandlerFunc(a.handleAdminLogin)))
-	mux.Handle("POST /api/v1/admin/auth/logout", http.HandlerFunc(a.handleAdminLogout))
+	mux.Handle("POST /api/v1/admin/auth/login", authRL.Middleware(sameOrigin(http.HandlerFunc(a.handleAdminLogin))))
+	mux.Handle("POST /api/v1/admin/auth/logout", sameOrigin(http.HandlerFunc(a.handleAdminLogout)))
 	mux.Handle("GET /api/v1/admin/auth/me", anyAdmin(http.HandlerFunc(a.handleAdminMe)))
 
 	// Live Notifications & SSE Stream

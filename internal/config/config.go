@@ -3,6 +3,7 @@ package config
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -29,6 +30,8 @@ type Config struct {
 	DefaultAdminPass  string
 	DefaultAdminName  string
 }
+
+const DefaultDevQRSecret = "isi-km-2026-dev-qr-secret-change-in-prod"
 
 // Load reads environment variables with safe development defaults.
 func Load() Config {
@@ -63,7 +66,7 @@ func Load() Config {
 		S3SecretKey:       envOrDefault("S3_SECRET_KEY", ""),
 		S3UsePathStyle:    strings.EqualFold(envOrDefault("S3_USE_PATH_STYLE", "true"), "true"),
 		SessionSecret:     sessionSecret,
-		QRSecret:          envOrDefault("QR_SECRET", "isi-km-2026-dev-qr-secret-change-in-prod"),
+		QRSecret:          envOrDefault("QR_SECRET", DefaultDevQRSecret),
 		CORSOrigins:       origins,
 		CookieSecure:      cookieSecure,
 		CookieSameSite:    sameSite,
@@ -71,6 +74,16 @@ func Load() Config {
 		DefaultAdminPass:  envOrDefault("ADMIN_PASSWORD", "ISI2026Admin!"),
 		DefaultAdminName:  envOrDefault("ADMIN_NAME", "Président Comité ISI"),
 	}
+}
+
+// Validate enforces strong secrets in production mode (COOKIE_SECURE=true).
+func (c Config) Validate() error {
+	if c.CookieSecure {
+		if c.QRSecret == DefaultDevQRSecret || len(c.QRSecret) < 16 {
+			return fmt.Errorf("QR_SECRET must be set to a strong secret (>= 16 chars) in production")
+		}
+	}
+	return nil
 }
 
 func parseSameSite(raw string, secure bool) http.SameSite {

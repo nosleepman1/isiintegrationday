@@ -4,6 +4,8 @@ import (
 	"encoding/csv"
 	"net/http"
 	"strconv"
+
+	"isiintegrationday/internal/domain"
 )
 
 func (a *API) handleAdminStats(w http.ResponseWriter, r *http.Request) {
@@ -53,9 +55,19 @@ func (a *API) handleExportParticipantsCSV(w http.ResponseWriter, r *http.Request
 	})
 	for _, p := range list {
 		_ = writer.Write([]string{
-			p.RegistrationCode, p.FirstName, p.LastName, p.Phone, p.Level, p.ClassLabel,
-			boolFR(p.PosterGenerated), boolFR(p.WantsTicket), p.PaymentStatus, p.PaymentMethod,
-			strconv.Itoa(p.AmountPaid), p.TicketCode, p.TicketStatus, p.CreatedAt.Format("2006-01-02 15:04"),
+			domain.SanitizeCSVCell(p.RegistrationCode),
+			domain.SanitizeCSVCell(p.FirstName),
+			domain.SanitizeCSVCell(p.LastName),
+			domain.SanitizeCSVCell(p.Phone),
+			domain.SanitizeCSVCell(p.Level),
+			domain.SanitizeCSVCell(p.ClassLabel),
+			boolFR(p.PosterGenerated), boolFR(p.WantsTicket),
+			domain.SanitizeCSVCell(p.PaymentStatus),
+			domain.SanitizeCSVCell(p.PaymentMethod),
+			strconv.Itoa(p.AmountPaid),
+			domain.SanitizeCSVCell(p.TicketCode),
+			domain.SanitizeCSVCell(p.TicketStatus),
+			p.CreatedAt.Format("2006-01-02 15:04"),
 		})
 	}
 	writer.Flush()

@@ -118,6 +118,7 @@ func TestEndToEndPostgresFlow(t *testing.T) {
 	loginBody, _ := json.Marshal(map[string]string{"email": cfg.DefaultAdminEmail, "password": cfg.DefaultAdminPass})
 	lReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/auth/login", bytes.NewReader(loginBody))
 	lReq.Header.Set("Content-Type", "application/json")
+	lReq.Header.Set("Origin", "http://localhost:5174")
 	lRec := httptest.NewRecorder()
 	srv.ServeHTTP(lRec, lReq)
 	if lRec.Code != http.StatusOK {
@@ -135,6 +136,7 @@ func TestEndToEndPostgresFlow(t *testing.T) {
 
 	// 4. Approve Wave -> generates QR ticket
 	aReq := httptest.NewRequest(http.MethodPost, "/api/v1/admin/payments/"+waveOut.Data.Payment.ID+"/approve", nil)
+	aReq.Header.Set("Origin", "http://localhost:5174")
 	aReq.AddCookie(sessionCookie)
 	aRec := httptest.NewRecorder()
 	srv.ServeHTTP(aRec, aReq)
@@ -156,6 +158,7 @@ func TestEndToEndPostgresFlow(t *testing.T) {
 		b, _ := json.Marshal(map[string]string{"qrPayload": payload})
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/admin/scanner/scan", bytes.NewReader(b))
 		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", "http://localhost:5174")
 		r.AddCookie(sessionCookie)
 		rec := httptest.NewRecorder()
 		srv.ServeHTTP(rec, r)

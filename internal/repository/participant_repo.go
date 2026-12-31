@@ -32,16 +32,40 @@ func (s *Store) UpsertParticipant(ctx context.Context, in UpsertParticipantInput
 	}
 
 	if existing != nil {
-		photoPath := existing.PhotoPath
-		if in.PhotoPath != "" {
-			photoPath = in.PhotoPath
-		}
+		// Prevent unauthenticated public overwrites of a participant who already holds a ticket or approved payment.
+		var lockedCount int
+		_ = s.db.QueryRowContext(ctx, `
+			SELECT (
+				SELECT COUNT(1) FROM tickets WHERE participant_id = $1 AND status IN ('VALID', 'USED')
+			) + (
+				SELECT COUNT(1) FROM payments WHERE participant_id = $1 AND status = 'APPROVED'
+			)
+		`, existing.ID).Scan(&lockedCount)
+
 		posterGenerated := existing.PosterGenerated || in.PosterGenerated
 		posterCount := existing.PosterCount
 		if in.PosterGenerated {
 			posterCount++
 		}
 		wantsTicket := existing.WantsTicket || in.WantsTicket
+
+		if lockedCount > 0 {
+			_, err := s.db.ExecContext(ctx, `
+				UPDATE participants
+				SET poster_generated = $1, poster_count = $2, wants_ticket = $3, updated_at = $4
+				WHERE id = $5
+			`, posterGenerated, posterCount, wantsTicket, now, existing.ID)
+			if err != nil {
+				return nil, false, fmt.Errorf("update locked participant poster count: %w", err)
+			}
+			updated, err := s.FindParticipantByPhone(ctx, in.Phone)
+			return updated, false, err
+		}
+
+		photoPath := existing.PhotoPath
+		if in.PhotoPath != "" {
+			photoPath = in.PhotoPath
+		}
 
 		_, err := s.db.ExecContext(ctx, `
 			UPDATE participants

@@ -33,6 +33,8 @@ func (a *API) streamStoredObject(w http.ResponseWriter, r *http.Request, subDir,
 	w.Header().Set("Content-Type", obj.ContentType)
 	w.Header().Set("Cache-Control", cacheControl)
 	w.Header().Set("Content-Disposition", "inline")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if obj.Size > 0 {
 		w.Header().Set("Content-Length", strconv.FormatInt(obj.Size, 10))
 	}

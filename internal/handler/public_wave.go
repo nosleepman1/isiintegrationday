@@ -10,16 +10,62 @@ import (
 	"isiintegrationday/internal/repository"
 )
 
+// handleCheckPhone reports only whether a phone already has a profile without leaking PII or tickets.
+func (a *API) handleCheckPhone(w http.ResponseWriter, r *http.Request) {
+	phone, err := domain.NormalizePhone(r.URL.Query().Get("phone"))
+	if err != nil {
+		mapDomainError(w, err)
+		return
+	}
+	_, err = a.store.FindParticipantByPhone(r.Context(), phone)
+	if errors.Is(err, domain.ErrNotFound) {
+		writeJSON(w, http.StatusOK, map[string]bool{"registered": false})
+		return
+	}
+	if err != nil {
+		mapDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"registered": true})
+}
+
+// handleLookupByPhone requires a second verification factor (lastName or ticket/registration code)
+// so a third party who only knows a classmate's phone number cannot steal their signed QR ticket.
 func (a *API) handleLookupByPhone(w http.ResponseWriter, r *http.Request) {
 	phone, err := domain.NormalizePhone(r.URL.Query().Get("phone"))
 	if err != nil {
 		mapDomainError(w, err)
 		return
 	}
+	verifyName := strings.TrimSpace(r.URL.Query().Get("lastName"))
+	verifyCode := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("code")))
+	if verifyName == "" && verifyCode == "" {
+		writeError(w, http.StatusForbidden, "Vérification requise : renseignez votre nom de famille ou votre code billet")
+		return
+	}
 
 	participant, err := a.store.FindParticipantByPhone(r.Context(), phone)
 	if err != nil {
 		mapDomainError(w, err)
+		return
+	}
+
+	ticket, err := a.store.GetTicketByParticipantID(r.Context(), participant.ID)
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		mapDomainError(w, err)
+		return
+	}
+
+	verified := domain.NamesMatch(verifyName, participant.LastName)
+	if !verified && verifyCode != "" {
+		if strings.EqualFold(verifyCode, participant.RegistrationCode) {
+			verified = true
+		} else if ticket != nil && strings.EqualFold(verifyCode, ticket.TicketCode) {
+			verified = true
+		}
+	}
+	if !verified {
+		writeError(w, http.StatusForbidden, "Nom de famille ou code billet incorrect pour ce numéro")
 		return
 	}
 
@@ -31,12 +77,6 @@ func (a *API) handleLookupByPhone(w http.ResponseWriter, r *http.Request) {
 	if latestPayment != nil {
 		latestPayment.ProofURL = ""
 		latestPayment.ProofPath = ""
-	}
-
-	ticket, err := a.store.GetTicketByParticipantID(r.Context(), participant.ID)
-	if err != nil && !errors.Is(err, domain.ErrNotFound) {
-		mapDomainError(w, err)
-		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -57,8 +97,8 @@ func (a *API) handleSubmitWaveProof(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := r.ParseMultipartForm(maxUploadBytes + (1 << 20)); err != nil {
-		writeError(w, http.StatusBadRequest, "Formulaire invalide ou capture trop volumineuse (max 5 Mo)")
+	if err := limitMultipartRequest(w, r); err != nil {
+		mapDomainError(w, err)
 		return
 	}
 
@@ -96,11 +136,16 @@ func (a *API) handleSubmitWaveProof(w http.ResponseWriter, r *http.Request) {
 
 	participant, err := a.store.FindParticipantByPhone(r.Context(), phone)
 	if errors.Is(err, domain.ErrNotFound) {
-		firstName := strings.TrimSpace(r.FormValue("firstName"))
-		lastName := strings.TrimSpace(r.FormValue("lastName"))
-		if len(firstName) < 2 || len(lastName) < 2 {
+		firstName, fnErr := domain.ValidatePersonName(r.FormValue("firstName"), "prénom")
+		if fnErr != nil {
 			_ = proofFile.Close()
-			writeError(w, http.StatusBadRequest, "Veuillez renseigner votre prénom, nom et classe")
+			mapDomainError(w, fnErr)
+			return
+		}
+		lastName, lnErr := domain.ValidatePersonName(r.FormValue("lastName"), "nom")
+		if lnErr != nil {
+			_ = proofFile.Close()
+			mapDomainError(w, lnErr)
 			return
 		}
 		cls, clsErr := a.resolveClass(settings.Classes, r.FormValue("classCode"))
@@ -125,6 +170,11 @@ func (a *API) handleSubmitWaveProof(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	note := strings.TrimSpace(r.FormValue("note"))
+	if len([]rune(note)) > 280 {
+		note = string([]rune(note)[:280])
+	}
+
 	proofFilename, err := a.saveUploadedImage(r.Context(), proofFile, "proofs")
 	if err != nil {
 		mapDomainError(w, err)
@@ -137,7 +187,7 @@ func (a *API) handleSubmitWaveProof(w http.ResponseWriter, r *http.Request) {
 		WaveTransactionID: waveTxID,
 		WavePayerPhone:    payerPhone,
 		ProofPath:         proofFilename,
-		Note:              strings.TrimSpace(r.FormValue("note")),
+		Note:              note,
 	})
 	if err != nil {
 		mapDomainError(w, err)

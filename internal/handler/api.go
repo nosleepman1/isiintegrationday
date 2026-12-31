@@ -1,33 +1,50 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"strings"
+	"time"
 
 	"isiintegrationday/internal/config"
 	"isiintegrationday/internal/domain"
+	"isiintegrationday/internal/middleware"
 	"isiintegrationday/internal/realtime"
 	"isiintegrationday/internal/repository"
 	"isiintegrationday/internal/storage"
 )
 
-const maxUploadBytes = 5 << 20 // 5 MB
+const (
+	maxUploadBytes    = 5 << 20 // 5 MB
+	maxMultipartBytes = 7 << 20 // 7 MB total request cap
+	maxImageDimension = 6000
+)
 
 type API struct {
-	cfg     config.Config
-	store   *repository.Store
-	objects storage.ObjectStore
-	hub     *realtime.Hub
+	cfg        config.Config
+	store      *repository.Store
+	objects    storage.ObjectStore
+	hub        *realtime.Hub
+	loginGuard *middleware.LoginGuard
 }
 
 func NewAPI(cfg config.Config, store *repository.Store, objects storage.ObjectStore, hub *realtime.Hub) *API {
-	return &API{cfg: cfg, store: store, objects: objects, hub: hub}
+	return &API{
+		cfg:        cfg,
+		store:      store,
+		objects:    objects,
+		hub:        hub,
+		loginGuard: middleware.NewLoginGuard(5, 15*time.Minute),
+	}
 }
 
 type apiEnvelope struct {
@@ -79,6 +96,14 @@ func decodeJSON(r *http.Request, dst any) error {
 	return nil
 }
 
+func limitMultipartRequest(w http.ResponseWriter, r *http.Request) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxMultipartBytes)
+	if err := r.ParseMultipartForm(maxUploadBytes + (1 << 20)); err != nil {
+		return fmt.Errorf("%w: formulaire invalide ou fichier trop volumineux (max 5 Mo)", domain.ErrInvalidInput)
+	}
+	return nil
+}
+
 func (a *API) saveUploadedImage(ctx context.Context, file multipart.File, subDir string) (string, error) {
 	defer file.Close()
 	data, err := io.ReadAll(io.LimitReader(file, maxUploadBytes+1))
@@ -105,12 +130,33 @@ func (a *API) saveUploadedImage(ctx context.Context, file multipart.File, subDir
 		return "", fmt.Errorf("%w: format non supporté (JPG, PNG ou WebP uniquement)", domain.ErrInvalidInput)
 	}
 
+	if err := validateImageStructure(contentType, data); err != nil {
+		return "", err
+	}
+
 	filename := domain.NewID() + ext
 	key := subDir + "/" + filename
 	if err := a.objects.Put(ctx, key, contentType, data); err != nil {
 		return "", fmt.Errorf("store uploaded image: %w", err)
 	}
 	return filename, nil
+}
+
+func validateImageStructure(contentType string, data []byte) error {
+	if contentType == "image/webp" {
+		if len(data) < 16 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+			return fmt.Errorf("%w: fichier WebP corrompu ou invalide", domain.ErrInvalidInput)
+		}
+		return nil
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return fmt.Errorf("%w: image corrompue ou non valide", domain.ErrInvalidInput)
+	}
+	if cfg.Width > maxImageDimension || cfg.Height > maxImageDimension {
+		return fmt.Errorf("%w: dimensions de l'image trop grandes (max %dx%d)", domain.ErrInvalidInput, maxImageDimension, maxImageDimension)
+	}
+	return nil
 }
 
 func (a *API) resolveClass(classes []domain.ClassOption, code string) (domain.ClassOption, error) {

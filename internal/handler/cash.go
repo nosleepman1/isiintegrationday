@@ -23,11 +23,11 @@ type cashSaleInput struct {
 	PhotoFilename string `json:"-"`
 }
 
-func (a *API) parseCashSaleInput(r *http.Request) (cashSaleInput, error) {
+func (a *API) parseCashSaleInput(w http.ResponseWriter, r *http.Request) (cashSaleInput, error) {
 	var in cashSaleInput
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-		if err := r.ParseMultipartForm(maxUploadBytes + (1 << 20)); err != nil {
-			return in, fmt.Errorf("%w: formulaire invalide", domain.ErrInvalidInput)
+		if err := limitMultipartRequest(w, r); err != nil {
+			return in, err
 		}
 		in.ParticipantID = strings.TrimSpace(r.FormValue("participantId"))
 		in.FirstName = strings.TrimSpace(r.FormValue("firstName"))
@@ -71,13 +71,20 @@ func (a *API) handleRecordCashSale(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	in, err := a.parseCashSaleInput(r)
+	in, err := a.parseCashSaleInput(w, r)
 	if err != nil {
 		mapDomainError(w, err)
 		return
 	}
 	if in.Amount <= 0 {
 		in.Amount = settings.TicketPrice
+	}
+	if in.Amount < 500 || in.Amount > 100000 {
+		writeError(w, http.StatusBadRequest, "Montant invalide (500 à 100 000 FCFA)")
+		return
+	}
+	if len([]rune(in.Note)) > 280 {
+		in.Note = string([]rune(in.Note)[:280])
 	}
 
 	participant, err := a.resolveCashParticipant(r, settings, in)
@@ -122,16 +129,21 @@ func (a *API) resolveCashParticipant(r *http.Request, settings *domain.EventSett
 	if existing != nil && (in.FirstName == "" || in.LastName == "") {
 		return existing, nil
 	}
-	if len(in.FirstName) < 2 || len(in.LastName) < 2 {
-		return nil, fmt.Errorf("%w: prénom et nom requis (min 2 caractères)", domain.ErrInvalidInput)
+	firstName, err := domain.ValidatePersonName(in.FirstName, "prénom")
+	if err != nil {
+		return nil, err
+	}
+	lastName, err := domain.ValidatePersonName(in.LastName, "nom")
+	if err != nil {
+		return nil, err
 	}
 	cls, err := a.resolveClass(settings.Classes, in.ClassCode)
 	if err != nil {
 		return nil, err
 	}
 	p, _, err := a.store.UpsertParticipant(r.Context(), repository.UpsertParticipantInput{
-		FirstName:   in.FirstName,
-		LastName:    in.LastName,
+		FirstName:   firstName,
+		LastName:    lastName,
 		Phone:       phone,
 		ClassCode:   cls.Code,
 		ClassLabel:  cls.Label,
