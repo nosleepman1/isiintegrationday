@@ -19,6 +19,8 @@ func (a *API) Routes() http.Handler {
 	publicReadRL := middleware.NewRateLimiter(120, time.Minute)
 	publicLookupRL := middleware.NewRateLimiter(15, time.Minute)
 	publicWriteRL := middleware.NewRateLimiter(15, time.Minute)
+	otpRequestRL := middleware.NewRateLimiter(5, 15*time.Minute)
+	otpVerifyRL := middleware.NewRateLimiter(10, 15*time.Minute)
 	authRL := middleware.NewRateLimiter(10, time.Minute)
 
 	// Health & Public Media
@@ -29,7 +31,10 @@ func (a *API) Routes() http.Handler {
 	mux.Handle("GET /api/v1/public/event", publicReadRL.Middleware(http.HandlerFunc(a.handleGetPublicEvent)))
 	mux.Handle("POST /api/v1/public/jyserai", publicWriteRL.Middleware(http.HandlerFunc(a.handleRegisterJySerai)))
 	mux.Handle("GET /api/v1/public/check-phone", publicLookupRL.Middleware(http.HandlerFunc(a.handleCheckPhone)))
-	mux.Handle("GET /api/v1/public/lookup", publicLookupRL.Middleware(http.HandlerFunc(a.handleLookupByPhone)))
+	mux.Handle("POST /api/v1/public/otp/request", otpRequestRL.Middleware(http.HandlerFunc(a.handleRequestOTP)))
+	mux.Handle("POST /api/v1/public/otp/verify", otpVerifyRL.Middleware(http.HandlerFunc(a.handleVerifyOTP)))
+	mux.Handle("GET /api/v1/public/ticket/me", publicReadRL.Middleware(http.HandlerFunc(a.handleGetStudentTicketMe)))
+	mux.Handle("POST /api/v1/public/ticket/logout", publicReadRL.Middleware(http.HandlerFunc(a.handleLogoutStudentTicket)))
 	mux.Handle("POST /api/v1/public/payments/wave", publicWriteRL.Middleware(http.HandlerFunc(a.handleSubmitWaveProof)))
 
 	// Admin Authentication
@@ -62,6 +67,8 @@ func (a *API) Routes() http.Handler {
 	mux.Handle("GET /api/v1/admin/staff", superOnly(http.HandlerFunc(a.handleListStaff)))
 	mux.Handle("POST /api/v1/admin/staff", superOnly(http.HandlerFunc(a.handleCreateStaff)))
 	mux.Handle("PATCH /api/v1/admin/staff/{id}/active", superOnly(http.HandlerFunc(a.handleToggleStaffActive)))
+	mux.Handle("GET /api/v1/admin/whatsapp/status", superOnly(http.HandlerFunc(a.handleWhatsAppStatus)))
+	mux.Handle("POST /api/v1/admin/whatsapp/connect", superOnly(http.HandlerFunc(a.handleWhatsAppConnect)))
 
 	return middleware.SecurityHeaders(middleware.CORS(a.cfg.CORSOrigins)(mux))
 }

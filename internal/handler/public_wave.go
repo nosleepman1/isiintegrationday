@@ -29,63 +29,6 @@ func (a *API) handleCheckPhone(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"registered": true})
 }
 
-// handleLookupByPhone requires a second verification factor (lastName or ticket/registration code)
-// so a third party who only knows a classmate's phone number cannot steal their signed QR ticket.
-func (a *API) handleLookupByPhone(w http.ResponseWriter, r *http.Request) {
-	phone, err := domain.NormalizePhone(r.URL.Query().Get("phone"))
-	if err != nil {
-		mapDomainError(w, err)
-		return
-	}
-	verifyName := strings.TrimSpace(r.URL.Query().Get("lastName"))
-	verifyCode := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("code")))
-	if verifyName == "" && verifyCode == "" {
-		writeError(w, http.StatusForbidden, "Vérification requise : renseignez votre nom de famille ou votre code billet")
-		return
-	}
-
-	participant, err := a.store.FindParticipantByPhone(r.Context(), phone)
-	if err != nil {
-		mapDomainError(w, err)
-		return
-	}
-
-	ticket, err := a.store.GetTicketByParticipantID(r.Context(), participant.ID)
-	if err != nil && !errors.Is(err, domain.ErrNotFound) {
-		mapDomainError(w, err)
-		return
-	}
-
-	verified := domain.NamesMatch(verifyName, participant.LastName)
-	if !verified && verifyCode != "" {
-		if strings.EqualFold(verifyCode, participant.RegistrationCode) {
-			verified = true
-		} else if ticket != nil && strings.EqualFold(verifyCode, ticket.TicketCode) {
-			verified = true
-		}
-	}
-	if !verified {
-		writeError(w, http.StatusForbidden, "Nom de famille ou code billet incorrect pour ce numéro")
-		return
-	}
-
-	latestPayment, err := a.store.GetLatestPaymentForParticipant(r.Context(), participant.ID)
-	if err != nil {
-		mapDomainError(w, err)
-		return
-	}
-	if latestPayment != nil {
-		latestPayment.ProofURL = ""
-		latestPayment.ProofPath = ""
-	}
-
-	writeJSON(w, http.StatusOK, map[string]any{
-		"participant":   participant,
-		"latestPayment": latestPayment,
-		"ticket":        ticket,
-	})
-}
-
 func (a *API) handleSubmitWaveProof(w http.ResponseWriter, r *http.Request) {
 	settings, err := a.store.GetEventSettings(r.Context())
 	if err != nil {

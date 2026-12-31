@@ -21,6 +21,7 @@ import (
 	"isiintegrationday/internal/realtime"
 	"isiintegrationday/internal/repository"
 	"isiintegrationday/internal/storage"
+	"isiintegrationday/internal/whatsapp"
 )
 
 const (
@@ -34,6 +35,7 @@ type API struct {
 	store      *repository.Store
 	objects    storage.ObjectStore
 	hub        *realtime.Hub
+	wa         *whatsapp.EvolutionClient
 	loginGuard *middleware.LoginGuard
 }
 
@@ -43,6 +45,7 @@ func NewAPI(cfg config.Config, store *repository.Store, objects storage.ObjectSt
 		store:      store,
 		objects:    objects,
 		hub:        hub,
+		wa:         whatsapp.NewEvolutionClient(cfg.EvolutionAPIURL, cfg.EvolutionAPIKey, cfg.EvolutionInstance),
 		loginGuard: middleware.NewLoginGuard(5, 15*time.Minute),
 	}
 }
@@ -174,4 +177,26 @@ func (a *API) notify(ctx context.Context, n domain.Notification) {
 	if err == nil && created != nil {
 		a.hub.Publish(*created)
 	}
+}
+
+func (a *API) sendWhatsAppTicketReadyAsync(phone, studentName, ticketCode string) {
+	if a.wa == nil || !a.wa.IsConfigured() {
+		return
+	}
+	digits := domain.PhoneToWhatsAppDigits(phone)
+	if len(digits) < 12 {
+		return
+	}
+	portalLink := a.cfg.StudentPortalURL + "/mon-billet"
+	msg := fmt.Sprintf(
+		"✅ *Journée d'Intégration ISI 2026*\n\nBonjour *%s*, votre paiement est validé et votre E-Billet officiel (*%s*) est prêt !\n\nRécupérez votre Pass QR ici :\n%s\n\n_(Un code de sécurité à 6 chiffres vous sera envoyé sur ce numéro WhatsApp pour ouvrir votre billet.)_",
+		studentName,
+		ticketCode,
+		portalLink,
+	)
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		defer cancel()
+		_ = a.wa.SendText(ctx, digits, msg)
+	}()
 }

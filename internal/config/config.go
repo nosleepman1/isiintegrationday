@@ -29,6 +29,10 @@ type Config struct {
 	DefaultAdminEmail string
 	DefaultAdminPass  string
 	DefaultAdminName  string
+	EvolutionAPIURL   string
+	EvolutionAPIKey   string
+	EvolutionInstance string
+	StudentPortalURL  string
 }
 
 const DefaultDevQRSecret = "isi-km-2026-dev-qr-secret-change-in-prod"
@@ -73,6 +77,10 @@ func Load() Config {
 		DefaultAdminEmail: envOrDefault("ADMIN_EMAIL", "admin@isi-km.sn"),
 		DefaultAdminPass:  envOrDefault("ADMIN_PASSWORD", "ISI2026Admin!"),
 		DefaultAdminName:  envOrDefault("ADMIN_NAME", "Président Comité ISI"),
+		EvolutionAPIURL:   strings.TrimRight(envOrDefault("EVOLUTION_API_URL", ""), "/"),
+		EvolutionAPIKey:   envOrDefault("EVOLUTION_API_KEY", ""),
+		EvolutionInstance: envOrDefault("EVOLUTION_INSTANCE", "sama-waay"),
+		StudentPortalURL:  strings.TrimRight(envOrDefault("STUDENT_PORTAL_URL", "https://isiintegrationday-student.vercel.app"), "/"),
 	}
 }
 

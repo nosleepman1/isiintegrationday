@@ -57,6 +57,7 @@ func (a *API) handleApproveWavePayment(w http.ResponseWriter, r *http.Request) {
 		ActorID:   staff.ID,
 		ActorName: staff.FullName,
 	})
+	a.sendWhatsAppTicketReadyAsync(ticket.ParticipantPhone, ticket.ParticipantName, ticket.TicketCode)
 
 	writeJSON(w, http.StatusOK, map[string]any{"payment": payment, "ticket": ticket})
 }

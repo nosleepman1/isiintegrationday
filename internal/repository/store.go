@@ -22,7 +22,13 @@ func (s *Store) Ping(ctx context.Context) error {
 }
 
 func (s *Store) PurgeExpiredSessions(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM staff_sessions WHERE expires_at < NOW()`)
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM staff_sessions WHERE expires_at < NOW()`); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM student_sessions WHERE expires_at < NOW()`); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM student_otps WHERE created_at < NOW() - INTERVAL '48 hours'`)
 	return err
 }
 

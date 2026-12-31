@@ -96,4 +96,25 @@ CREATE INDEX IF NOT EXISTS idx_payments_participant ON payments(participant_id);
 CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status);
 CREATE INDEX IF NOT EXISTS idx_notifications_created ON notifications(created_at DESC);
 
+CREATE TABLE IF NOT EXISTS student_otps (
+	id TEXT PRIMARY KEY,
+	phone TEXT NOT NULL,
+	code_hash TEXT NOT NULL,
+	attempts INTEGER NOT NULL DEFAULT 0,
+	expires_at TIMESTAMPTZ NOT NULL,
+	consumed_at TIMESTAMPTZ,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS student_sessions (
+	token_hash TEXT PRIMARY KEY,
+	participant_id TEXT NOT NULL REFERENCES participants(id) ON DELETE CASCADE,
+	phone TEXT NOT NULL,
+	expires_at TIMESTAMPTZ NOT NULL,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_student_otps_phone_created ON student_otps(phone, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_student_sessions_expires ON student_sessions(expires_at);
+
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS wave_payer_phone TEXT NOT NULL DEFAULT '';

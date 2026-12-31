@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"math/big"
 	"net/url"
 	"regexp"
 	"strings"
@@ -15,22 +16,44 @@ var (
 	multiSpaceRe = regexp.MustCompile(`\s+`)
 )
 
-// NormalizePhone normalizes Senegalese phone numbers to +221XXXXXXXXX when applicable.
+// NormalizePhone strictly validates and normalizes Senegalese mobile numbers to +2217XXXXXXXX.
 func NormalizePhone(raw string) (string, error) {
 	digits := nonDigitsRe.ReplaceAllString(strings.TrimSpace(raw), "")
 	if strings.HasPrefix(digits, "00221") {
-		digits = digits[2:]
+		digits = digits[5:]
+	} else if strings.HasPrefix(digits, "221") && len(digits) == 12 {
+		digits = digits[3:]
 	}
-	if strings.HasPrefix(digits, "221") && len(digits) == 12 {
-		return "+" + digits, nil
+	if len(digits) == 9 && digits[0] == '7' {
+		switch digits[1] {
+		case '0', '1', '5', '6', '7', '8':
+			return "+221" + digits, nil
+		}
 	}
-	if len(digits) == 9 && (digits[0] == '7' || digits[0] == '3') {
-		return "+221" + digits, nil
+	return "", fmt.Errorf("%w: numéro sénégalais invalide (ex. 77 123 45 67)", ErrInvalidInput)
+}
+
+// PhoneToWhatsAppDigits strips '+' so +221771234567 becomes 221771234567 for Evolution API.
+func PhoneToWhatsAppDigits(normalized string) string {
+	return nonDigitsRe.ReplaceAllString(normalized, "")
+}
+
+// GenerateOTP6 returns a cryptographically uniform 6-digit code ("000000".."999999").
+func GenerateOTP6() (string, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		return "", err
 	}
-	if len(digits) >= 8 && len(digits) <= 15 {
-		return "+" + digits, nil
+	return fmt.Sprintf("%06d", n.Int64()), nil
+}
+
+// ValidateOTP6 ensures the submitted OTP is strictly 6 ASCII digits.
+func ValidateOTP6(raw string) (string, error) {
+	clean := nonDigitsRe.ReplaceAllString(strings.TrimSpace(raw), "")
+	if len(clean) != 6 {
+		return "", fmt.Errorf("%w: le code de vérification doit contenir exactement 6 chiffres", ErrInvalidInput)
 	}
-	return "", fmt.Errorf("%w: numéro de téléphone invalide", ErrInvalidInput)
+	return clean, nil
 }
 
 // ValidatePersonName cleans and validates a human name (blocks HTML/CSV injection chars).

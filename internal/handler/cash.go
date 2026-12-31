@@ -106,6 +106,7 @@ func (a *API) handleRecordCashSale(w http.ResponseWriter, r *http.Request) {
 		ActorID:   staff.ID,
 		ActorName: staff.FullName,
 	})
+	a.sendWhatsAppTicketReadyAsync(participant.Phone, participant.FirstName+" "+participant.LastName, ticket.TicketCode)
 
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"payment":     payment,

@@ -12,6 +12,9 @@ func TestNormalizePhone(t *testing.T) {
 		{"local 9 digits", "77 123 45 67", "+221771234567", false},
 		{"with +221", "+221 78-999-11-22", "+221789991122", false},
 		{"with 00221", "00221761234567", "+221761234567", false},
+		{"new 71 prefix", "71 234 56 78", "+221712345678", false},
+		{"foreign rejected", "+33 6 12 34 56 78", "", true},
+		{"invalid senegal prefix", "79 123 45 67", "", true},
 		{"too short", "1234", "", true},
 	}
 
